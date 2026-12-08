@@ -145,12 +145,21 @@
             C Major · 開放把位
           </p>
         </div>
+        <!-- 獨立圖例列：移至標題下方，避免擠壓指板頂部的 × / ○ 標記 -->
+        <div class="flex items-center justify-center gap-3 mt-1 text-[10px] font-semibold text-gray-400 dark:text-gray-500">
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-[#FF9500]"></span>根音
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-[#007AFF]"></span>組成音
+          </span>
+        </div>
       </div>
 
       <!-- 上下卷頁指法圖展示區 + 右側分頁控制 -->
       <div class="relative w-full flex items-center justify-center my-0.5">
-        <!-- 垂直 Scroll-Snap 卷頁容器 (緊湊單頁高度 218px，確保推高底部操作欄後仍免整頁捲動) -->
-        <div id="diagramScroller" class="snap-y-container no-scrollbar w-full h-[218px] rounded-2xl">
+        <!-- 垂直 Scroll-Snap 卷頁容器（高度增至 232px，完整容納指板與下方 1指～4指 標示） -->
+        <div id="diagramScroller" class="snap-y-container no-scrollbar w-full h-[232px] rounded-2xl">
           <!-- 由 JavaScript 動態繪製多個把位頁面 -->
         </div>
 
@@ -174,25 +183,16 @@
         </div>
       </div>
 
-      <!-- 刷弦試聽按鈕 -->
-      <button id="strumBtn" class="mt-1 w-full py-2.5 px-5 rounded-2xl bg-[#007AFF] hover:bg-[#0066D6] active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition">
-        <svg id="soundIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-        </svg>
-        <span>刷弦試聽（當前把位）</span>
-      </button>
-    </div>
-  </main>
+      <!-- 獨立「上滑看下一把位」提示列：移出卷頁容器外部，徹底避免與指板底部的手指編號重疊 -->
+      <div id="swipeHintRow" class="h-4 flex items-center justify-center text-[10px] text-gray-400/90 dark:text-gray-500 mb-1 transition-opacity duration-200">
+        <span class="inline-flex items-center gap-0.5">
+          <span>上滑看下一把位</span>
+          <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+        </span>
+      </div>
 
-  <!-- 底部單手拇指快速選擇區 (向上推高並加入充足底部防誤觸緩衝留白) -->
-  <footer class="safe-bottom-lift px-3 pt-1.5 shrink-0 z-10">
-    <div class="max-w-md mx-auto bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-md rounded-3xl py-3 shadow-sm border border-black/5 dark:border-white/10 space-y-2.5">
-      <!-- 第一排：12 個根音橫向捲動選擇列 -->
-      <div>
-        <div class="px-4 mb-1 flex justify-between items-center">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">根音 Root</span>
-          <span class="text-[11px] text-gray-400 dark:text-gray-500">左右滑動選擇</span>
-        </div>
+      <!-- 刷弦試聽按鈕 -->
+      <button id="strumBtn" class="w-full py-2.5 px-5 rounded-2xl bg-[#007AFF] hover:bg-[#0066D6] active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition">
         <div id="rootSelector" class="flex items-center gap-2 overflow-x-auto no-scrollbar px-4 py-0.5">
           <!-- 由 JS 動態生成 12 個根音圓形按鈕 -->
         </div>
@@ -1195,12 +1195,13 @@
       const useFlats = shouldUseFlats();
       const rootPitchClass = getRootPitchClass();
 
-      const svgW = 248;
-      const svgH = 236;
-      const padLeft = 42;
-      const padRight = 24;
-      const padTop = 32;
-      const padBottom = 26;
+      // 加寬畫布左側留白 (padLeft: 56) 與底部留白 (padBottom: 32)，避免 2fr 貼近第 6 弦圓點，並讓「1指～4指」保有充足空間
+      const svgW = 266;
+      const svgH = 232;
+      const padLeft = 56;
+      const padRight = 28;
+      const padTop = 28;
+      const padBottom = 32;
 
       const gridW = svgW - padLeft - padRight;
       const gridH = svgH - padTop - padBottom;
@@ -1210,23 +1211,13 @@
       const fretSpacing = gridH / fretCount;
 
       let svgParts = [];
-      svgParts.push(`<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full max-w-[224px] h-auto overflow-visible">`);
+      svgParts.push(`<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full max-w-[238px] h-auto overflow-visible">`);
 
-      // 左上角迷你圖例：橙色=根音，藍色=組成音
-      svgParts.push(`
-        <g transform="translate(4, 9)">
-          <circle cx="4" cy="0" r="3.5" fill="${rootColor}" />
-          <text x="10" y="3" font-size="8.5" font-weight="600" fill="${mutedColor}">根音</text>
-          <circle cx="4" cy="12" r="3.5" fill="${accentColor}" />
-          <text x="10" y="15" font-size="8.5" font-weight="600" fill="${mutedColor}">組成音</text>
-        </g>
-      `);
-
-      // 1. 若非第 1 格，在左側顯示起始琴格標示 (如 3fr)
+      // 1. 若非第 1 格，在左側顯示起始琴格標示 (如 3fr)，與第 6 弦圓點保持至少 12px 清晰間距
       if (chord.baseFret > 1) {
-        const yPos = padTop + fretSpacing * 0.5 + 4;
+        const yPos = padTop + fretSpacing * 0.5 + 4.5;
         svgParts.push(`
-          <text x="${padLeft - 14}" y="${yPos}" text-anchor="end" font-size="13" font-weight="700" fill="${mutedColor}">
+          <text x="${padLeft - 24}" y="${yPos}" text-anchor="end" font-size="13" font-weight="700" fill="${mutedColor}">
             ${chord.baseFret}fr
           </text>
         `);
@@ -1271,11 +1262,11 @@
       chord.frets.forEach((fret, sIdx) => {
         const x = padLeft + sIdx * stringSpacing;
         const finger = chord.fingers[sIdx];
-        const bottomY = padTop + gridH + 15;
+        const bottomY = padTop + gridH + 18;
 
         if (fret === -1) {
           // 悶音 ×
-          const cy = padTop - 14;
+          const cy = padTop - 13;
           svgParts.push(`
             <g stroke="${mutedColor}" stroke-width="2" stroke-linecap="round">
               <line x1="${x - 4}" y1="${cy - 4}" x2="${x + 4}" y2="${cy + 4}" />
@@ -1284,7 +1275,7 @@
           `);
         } else if (fret === 0) {
           // 空弦 ○ 與空弦音名 (E, A, D, G, B, E)
-          const cy = padTop - 13;
+          const cy = padTop - 12;
           const noteInfo = getNoteInfo(sIdx, 0, useFlats);
           const isRoot = noteInfo.pitchClass === rootPitchClass;
           const ringColor = isRoot ? rootColor : nutColor;
@@ -1310,7 +1301,7 @@
             </text>
           `);
 
-          // 在指板最下方標示對應的手指編號 (1~4)，與圓點內的音名互不干擾
+          // 在指板最下方標示對應的手指編號 (1~4)，保有獨立留白不再重疊
           if (finger > 0) {
             svgParts.push(`
               <text x="${x}" y="${bottomY}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${mutedColor}">
@@ -1337,15 +1328,20 @@
       const prevBtn = document.getElementById('prevVoicingBtn');
       const nextBtn = document.getElementById('nextVoicingBtn');
       const dotsContainer = document.getElementById('pageDots');
+      const swipeHintRow = document.getElementById('swipeHintRow');
 
       if (!current || total === 0) {
         badgeEl.classList.add('hidden');
         controlsEl.classList.add('hidden');
+        if (swipeHintRow) swipeHintRow.classList.add('opacity-0');
         return;
       }
 
       badgeEl.classList.remove('hidden');
       controlsEl.classList.remove('hidden');
+      if (swipeHintRow) {
+        swipeHintRow.classList.toggle('opacity-0', idx >= total - 1);
+      }
 
       const rootObj = ROOTS.find(r => r.id === state.root);
       const suffixObj = SUFFIXES.find(s => s.id === state.suffix);
@@ -1376,7 +1372,7 @@
       if (targetIdx < 0 || targetIdx >= voicings.length) return;
 
       state.voicingIndex = targetIdx;
-      const pageHeight = scroller.clientHeight || 218;
+      const pageHeight = scroller.clientHeight || 232;
       scroller.scrollTo({
         top: targetIdx * pageHeight,
         behavior: smooth ? 'smooth' : 'auto'
@@ -1404,8 +1400,9 @@
         subtitleEl.textContent = '請嘗試輸入如 C, Am7, Fmaj7, Bm';
         document.getElementById('voicingBadge').classList.add('hidden');
         document.getElementById('voicingControls').classList.add('hidden');
+        document.getElementById('swipeHintRow').classList.add('opacity-0');
         scroller.innerHTML = `
-          <div class="h-[218px] flex flex-col items-center justify-center text-gray-400 dark:text-gray-500 text-sm">
+          <div class="h-[232px] flex flex-col items-center justify-center text-gray-400 dark:text-gray-500 text-sm">
             <span class="text-3xl mb-2">🔍</span>
             <p>暫無此和弦指法資料</p>
           </div>
@@ -1422,22 +1419,16 @@
       const defaultName = `${state.root}${suffixObj.suffixText}`;
       titleEl.textContent = state.customDisplayName || defaultName;
 
-      // 繪製所有把位分頁卡片 (每頁高度 218px，配合 scroll-snap-align: start)
-      scroller.innerHTML = voicings.map((chord, idx) => `
-        <div class="snap-y-item w-full h-[218px] flex flex-col items-center justify-center relative">
+      // 繪製所有把位分頁卡片 (每頁高度 232px，與捲動容器一致)
+      scroller.innerHTML = voicings.map((chord) => `
+        <div class="snap-y-item w-full h-[232px] flex flex-col items-center justify-center relative">
           ${buildChordSVG(chord)}
-          ${idx < voicings.length - 1 ? `
-            <div class="absolute bottom-0 text-[10px] text-gray-400/80 dark:text-gray-500 flex items-center gap-0.5 pointer-events-none">
-              <span>上滑看下一把位</span>
-              <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-            </div>
-          ` : ''}
         </div>
       `).join('');
 
       // 恢復或重設卷頁滾動位置
       requestAnimationFrame(() => {
-        const pageHeight = scroller.clientHeight || 218;
+        const pageHeight = scroller.clientHeight || 232;
         scroller.scrollTop = state.voicingIndex * pageHeight;
         updateVoicingHeaderAndControls();
       });
@@ -1449,7 +1440,7 @@
     diagramScroller.addEventListener('scroll', () => {
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
       scrollRaf = requestAnimationFrame(() => {
-        const pageHeight = diagramScroller.clientHeight || 218;
+        const pageHeight = diagramScroller.clientHeight || 232;
         const voicings = getCurrentVoicings();
         if (voicings.length === 0) return;
 
@@ -1573,8 +1564,9 @@
         document.getElementById('chordSubtitle').textContent = '請輸入完整和弦名稱，例如 Am7, F#m, Bb';
         document.getElementById('voicingBadge').classList.add('hidden');
         document.getElementById('voicingControls').classList.add('hidden');
+        document.getElementById('swipeHintRow').classList.add('opacity-0');
         document.getElementById('diagramScroller').innerHTML = `
-          <div class="h-[218px] flex flex-col items-center justify-center text-gray-400 dark:text-gray-500 text-sm">
+          <div class="h-[232px] flex flex-col items-center justify-center text-gray-400 dark:text-gray-500 text-sm">
             <span class="text-3xl mb-2">🎸</span>
             <p>繼續輸入或點擊下方按鈕選擇</p>
           </div>
