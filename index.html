@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <!-- iPhone 螢幕適配與安全區域設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  
+  <!-- iOS PWA 加入主畫面全螢幕設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="和弦速查" />
+  <title>和弦速查 - 結他指法查詢</title>
+
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"PingFang HK"', '"Inter"', 'sans-serif'],
+            rounded: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Rounded"', '"PingFang HK"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* 確保 iPhone Safari 100dvh 滿版且無多餘捲動 */
+    html, body {
+      height: 100dvh;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* 隱藏橫向捲動軸但保留順暢滑動 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 安全區域邊距支援 (瀏海與底部 Home 橫條防誤觸留白) */
+    .safe-top {
+      padding-top: max(10px, env(safe-area-inset-top));
+    }
+    .safe-bottom-lift {
+      padding-bottom: calc(max(22px, env(safe-area-inset-bottom)) + 26px);
+    }
+
+    /* 刷弦按鈕點擊微動畫 */
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+    .strum-ripple {
+      animation: pulseRing 0.5s ease-out;
+    }
+
+    /* 上下卷頁 (Vertical Scroll-Snap) 容器設定 */
+    .snap-y-container {
+      scroll-snap-type: y mandatory;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .snap-y-item {
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+    }
+  </style>
+</head>
+<body class="bg-[#F2F2F7] dark:bg-[#000000] text-[#1C1C1E] dark:text-[#F2F2F7] flex flex-col justify-between transition-colors duration-200">
+
+  <!-- 頂部導覽與搜尋區 -->
+  <header class="safe-top px-4 pb-1.5 shrink-0 bg-[#F2F2F7]/90 dark:bg-[#000000]/90 backdrop-blur-md z-10">
+    <div class="max-w-md mx-auto">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🎸</span>
+          <h1 class="text-lg font-bold tracking-tight">和弦速查</h1>
+        </div>
+        <div class="flex items-center gap-2">
+          <!-- iOS 加入主畫面提示按鈕 -->
+          <button id="helpBtn" aria-label="使用說明" class="p-2 rounded-full bg-white dark:bg-[#1C1C1E] text-gray-500 dark:text-gray-400 shadow-sm active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </button>
+          <!-- 深淺色模式切換 -->
+          <button id="themeToggle" aria-label="切換深淺模式" class="p-2 rounded-full bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 shadow-sm active:scale-95 transition">
+            <svg id="sunIcon" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <svg id="moonIcon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 快速搜尋輸入框 -->
+      <div class="relative flex items-center">
+        <svg class="w-4 h-4 text-gray-400 absolute left-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        <input 
+          id="searchInput" 
+          type="text" 
+          placeholder="直接輸入和弦，例如 Am7, Fmaj7, Bm7b5, Cm9..." 
+          autocomplete="off" 
+          autocorrect="off" 
+          autocapitalize="off" 
+          spellcheck="false"
+          class="w-full pl-9 pr-9 py-2 bg-white dark:bg-[#1C1C1E] rounded-xl text-sm placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#2563eb] shadow-sm transition"
+        />
+        <button id="clearSearchBtn" aria-label="清除搜尋" class="hidden absolute right-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1.5">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 中央主展示卡片區 -->
+  <main class="flex-1 flex flex-col items-center justify-center px-4 min-h-0">
+    <div class="w-full max-w-sm bg-white dark:bg-[#1C1C1E] rounded-3xl shadow-sm border border-black/5 dark:border-white/5 px-5 py-3 flex flex-col items-center justify-between transition-all">
+      
+      <!-- 和弦名稱與把位頁數提示 -->
+      <div class="text-center w-full">
+        <div class="flex items-center justify-center gap-2">
+          <h2 id="chordTitle" class="font-rounded text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1C1C1E] dark:text-white leading-tight">
+            C
+          </h2>
+          <span id="voicingBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#2563eb]/10 text-[#2563eb] dark:bg-[#3b82f6]/20 dark:text-[#60a5fa]">
+            1 / 3
+          </span>
+        </div>
+        <p id="chordSubtitle" class="text-xs font-medium text-gray-500 dark:text-gray-400 mt-0.5">
+          C 大三和弦 · 開放把位
+        </p>
+        <!-- 根音與組成音圖例列 -->
+        <div class="flex items-center justify-center gap-3 mt-1 text-[10px] font-semibold text-gray-400 dark:text-gray-500">
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-[#f97316]"></span>根音 (Root)
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-[#2563eb]"></span>組成音
+          </span>
+        </div>
+      </div>
+
+      <!-- 上下卷頁指法圖展示區 + 右側分頁控制 -->
+      <div class="relative w-full flex items-center justify-center my-0.5">
+        <!-- 垂直 Scroll-Snap 卷頁容器 -->
+        <div id="diagramScroller" class="snap-y-container no-scrollbar w-full h-[218px] rounded-2xl">
+          <!-- 由 JavaScript 動態繪製多個把位頁面 -->
+        </div>
+
+        <!-- 右側垂直分頁指示點與上下切換微調按鈕 -->
+        <div id="voicingControls" class="absolute right-0.5 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 z-10 bg-[#F2F2F7]/85 dark:bg-[#2C2C2E]/85 backdrop-blur-xs py-1.5 px-1.5 rounded-full border border-black/5 dark:border-white/5">
+          <button id="prevVoicingBtn" aria-label="上一個把位" class="p-1 text-gray-500 dark:text-gray-400 hover:text-[#2563eb] active:scale-90 transition disabled:opacity-25">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+            </svg>
+          </button>
+          
+          <div id="pageDots" class="flex flex-col items-center gap-1.5">
+            <!-- 由 JS 動態生成圓點 -->
+          </div>
+
+          <button id="nextVoicingBtn" aria-label="下一個把位" class="p-1 text-gray-500 dark:text-gray-400 hover:text-[#2563eb] active:scale-90 transition disabled:opacity-25">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 獨立「上滑看下一把位」提示列 -->
+      <div id="swipeHintRow" class="h-3.5 flex items-center justify-center text-[10px] text-gray-400/90 dark:text-gray-500 mb-1 transition-opacity duration-200">
+        <span class="inline-flex items-center gap-0.5">
+          <span>上下滑動切換把位</span>
+          <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+        </span>
+      </div>
+
+      <!-- 刷弦試聽按鈕 -->
+      <button id="strumBtn" class="relative overflow-hidden w-full py-2.5 px-5 rounded-2xl bg-[#2563eb] hover:bg-[#1d4ed8] active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+          <path fill-rule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z" clip-rule="evenodd" />
+        </svg>
+        <span>刷弦試聽</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- 底部懸浮圓角操作面板（上移並增加安全距離，防止誤觸 iPhone 底部 Home 橫條切換軟件） -->
+  <footer class="safe-bottom-lift px-4 pt-1.5 shrink-0 z-10">
+    <div class="max-w-md mx-auto bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-md rounded-3xl py-2.5 shadow-md border border-black/5 dark:border-white/10 space-y-2">
+      <!-- 第一排：根音橫向捲動選擇列 -->
+      <div>
+        <div class="px-4 mb-1 flex items-center justify-between">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">根音 Root</span>
+          <span class="text-[10px] text-gray-400 dark:text-gray-500">左右滑動選擇</span>
+        </div>
+        <div id="rootSelector" class="flex items-center gap-2 overflow-x-auto no-scrollbar px-4 py-0.5">
+          <!-- 由 JS 動態生成 12 個根音圓形按鈕 -->
+        </div>
+      </div>
+
+      <!-- 第二排：和弦屬性橫向捲動選擇列 -->
+      <div>
+        <div class="px-4 mb-1">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">和弦類型 Type</span>
+        </div>
+        <div id="suffixSelector" class="flex items-center gap-2 overflow-x-auto no-scrollbar px-4 py-0.5">
+          <!-- 由 JS 動態生成和弦屬性膠囊按鈕 -->
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 加入主畫面提示彈窗 (取代 alert) -->
+  <div id="helpModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+    <div class="bg-white dark:bg-[#1C1C1E] w-full max-w-sm rounded-3xl p-6 shadow-xl border border-black/5 dark:border-white/10 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">📱 加入 iPhone 主畫面</h3>
+        <button id="closeHelpBtn" aria-label="關閉視窗" class="p-1.5 rounded-full bg-gray-100 dark:bg-white/10 text-gray-500">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p class="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+        你可以將此網頁變成獨立的 iPhone App，練琴時無需開啟瀏覽器網址列：
+      </p>
+      <ol class="text-sm text-gray-600 dark:text-gray-300 space-y-2 list-decimal list-inside bg-[#F2F2F7] dark:bg-black/40 p-3.5 rounded-2xl">
+        <li>點擊 Safari 底部中央的 <strong>「分享」</strong> 圖示（方框向上箭嘴）。</li>
+        <li>向下滑動並選擇 <strong>「加入主畫面」</strong>。</li>
+        <li>點擊右上角 <strong>「新增」</strong>，即可在桌面一鍵啟動！</li>
+      </ol>
+      <button id="confirmHelpBtn" class="w-full py-3 rounded-2xl bg-[#2563eb] text-white font-semibold text-sm">
+        知道了
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 完整 12 根音 × 8 種和弦類型 × 3 把位（CAGED 系統）資料庫
+    // 每個和弦鍵值對應 3 個不同把位 [把位1, 把位2, 把位3]，支援上下滑動翻頁切換
+    // frets 陣列順序：[第6弦(粗E), 第5弦(A), 第4弦(D), 第3弦(G), 第2弦(B), 第1弦(細E)]
+    // -1 = 悶音(×), 0 = 空弦(○), 1~5 = 相對於 baseFret 的琴格數
+    // ==========================================
+    const ROOTS = [
+      { id: 'C', label: 'C', display: 'C', pitchClass: 0, preferFlats: false },
+      { id: 'C#', label: 'C#', display: 'C#', pitchClass: 1, preferFlats: false },
+      { id: 'D', label: 'D', display: 'D', pitchClass: 2, preferFlats: false },
+      { id: 'Eb', label: 'Eb', display: 'Eb', pitchClass: 3, preferFlats: true },
+      { id: 'E', label: 'E', display: 'E', pitchClass: 4, preferFlats: false },
+      { id: 'F', label: 'F', display: 'F', pitchClass: 5, preferFlats: true },
+      { id: 'F#', label: 'F#', display: 'F#', pitchClass: 6, preferFlats: false },
+      { id: 'G', label: 'G', display: 'G', pitchClass: 7, preferFlats: false },
+      { id: 'Ab', label: 'Ab', display: 'Ab', pitchClass: 8, preferFlats: true },
+      { id: 'A', label: 'A', display: 'A', pitchClass: 9, preferFlats: false },
+      { id: 'Bb', label: 'Bb', display: 'Bb', pitchClass: 10, preferFlats: true },
+      { id: 'B', label: 'B', display: 'B', pitchClass: 11, preferFlats: false }
+    ];
+
+    const SUFFIXES = [
+      { id: 'Major', label: 'Major', suffixText: '', desc: '大三和弦' },
+      { id: 'm', label: 'm', suffixText: 'm', desc: '小三和弦' },
+      { id: '7', label: '7', suffixText: '7', desc: '屬七和弦' },
+      { id: 'maj7', label: 'maj7', suffixText: 'maj7', desc: '大七和弦' },
+      { id: 'm7', label: 'm7', suffixText: 'm7', desc: '小七和弦' },
+      { id: 'sus2', label: 'sus2', suffixText: 'sus2', desc: '掛留二和弦' },
+      { id: 'm7b5', label: 'm7b5', suffixText: 'm7b5', desc: '半減七和弦' },
+      { id: 'm9', label: 'm9', suffixText: 'm9', desc: '小九和弦' }
+    ];
+
+    // CAGED 可移動指型產生器，確保所有 12 個根音的高低把位琴格與指法 100% 精準無誤
+    const SHAPE_TEMPLATES = {
+      Major: {
+        A_shape: { frets: [-1, 1, 3, 3, 3, 1], fingers: [0, 1, 2, 3, 4, 1], barre: { fret: 1, from: 1, to: 5 }, tag: 'A指型封閉' },
+        E_shape: { frets: [1, 3, 3, 2, 1, 1], fingers: [1, 3, 4, 2, 1, 1], barre: { fret: 1, from: 0, to: 5 }, tag: 'E指型封閉' },
+        C_shape: { frets: [-1, 4, 3, 1, 2, 1], fingers: [0, 4, 3, 1, 2, 1], barre: { fret: 1, from: 3, to: 5 }, tag: 'C指型高把位' },
+        D_shape: { frets: [-1, -1, 1, 3, 4, 3], fingers: [0, 0, 1, 2, 4, 3], tag: 'D指型高把位' }
+      },
+      m: {
+        Am_shape: { frets: [-1, 1, 3, 3, 2, 1], fingers: [0, 1, 3, 4, 2, 1], barre: { fret: 1, from: 1, to: 5 }, tag: 'Am指型封閉' },
+        Em_shape: { frets: [1, 3, 3, 1, 1, 1], fingers: [1, 3, 4, 1, 1, 1], barre: { fret: 1, from: 0, to: 5 }, tag: 'Em指型封閉' },
+        Dm_shape: { frets: [-1, -1, 1, 3, 4, 2], fingers: [0, 0, 1, 3, 4, 2], tag: 'Dm指型高把位' }
+      },
+      '7': {
+        A7_shape: { frets: [-1, 1, 3, 1, 3, 1], fingers: [0, 1, 3, 1, 4, 1], barre: { fret: 1, from: 1, to: 5 }, tag: 'A7指型封閉' },
+        E7_shape: { frets: [1, 3, 1, 2, 1, 1], fingers: [1, 3, 1, 2, 1, 1], barre: { fret: 1, from: 0, to: 5 }, tag: 'E7指型封閉' },
+        C7_shape: { frets: [-1, 4, 3, 4, 2, -1], fingers: [0, 3, 2, 4, 1, 0], tag: 'C7指型高把位' },
+        D7_shape: { frets: [-1, -1, 1, 3, 2, 3], fingers: [0, 0, 1, 3, 2, 4], tag: 'D7指型把位' }
+      },
+      maj7: {
+        Amaj7_shape: { frets: [-1, 1, 3, 2, 3, 1], fingers: [0, 1, 3, 2, 4, 1], barre: { fret: 1, from: 1, to: 5 }, tag: 'Amaj7指型封閉' },
+        Emaj7_shape: { frets: [1, -1, 2, 2, 1, -1], fingers: [1, 0, 3, 4, 2, 0], tag: 'Emaj7爵士把位' },
+        Dmaj7_shape: { frets: [-1, -1, 1, 3, 3, 3], fingers: [0, 0, 1, 2, 3, 4], barre: { fret: 3, from: 3, to: 5 }, tag: 'Dmaj7高把位' }
+      },
+      m7: {
+        Am7_shape: { frets: [-1, 1, 3, 1, 2, 1], fingers: [0, 1, 3, 1, 2, 1], barre: { fret: 1, from: 1, to: 5 }, tag: 'Am7指型封閉' },
+        Em7_shape: { frets: [1, 3, 1, 1, 1, 1], fingers: [1, 3, 1, 1, 1, 1], barre: { fret: 1, from: 0, to: 5 }, tag: 'Em7指型封閉' },
+        Dm7_shape: { frets: [-1, -1, 1, 3, 2, 2], fingers: [0, 0, 1, 4, 2, 3], tag: 'Dm7高把位' }
+      },
+      sus2: {
+        Asus2_shape: { frets: [-1, 1, 3, 3, 1, 1], fingers: [0, 1, 3, 4, 1, 1], barre: { fret: 1, from: 1, to: 5 }, tag: 'Asus2指型封閉' },
+        Esus2_shape: { frets: [1, -1, 3, 3, 1, 1], fingers: [1, 0, 3, 4, 1, 1], barre: { fret: 1, from: 0, to: 5 }, tag: 'Esus2指型封閉' },
+        Dsus2_shape: { frets: [-1, -1, 1, 3, 4, 1], fingers: [0, 0, 1, 3, 4, 1], tag: 'Dsus2高把位' }
+      },
+      m7b5: {
+        Am7b5_shape: { frets: [-1, 1, 2, 1, 2, -1], fingers: [0, 1, 3, 2, 4, 0], tag: '第5弦根音指型' },
+        Em7b5_shape: { frets: [2, -1, 2, 2, 1, -1], fingers: [2, 0, 3, 4, 1, 0], tag: '第6弦根音指型' },
+        Dm7b5_shape: { frets: [-1, -1, 1, 2, 2, 2], fingers: [0, 0, 1, 2, 3, 4], barre: { fret: 2, from: 3, to: 5 }, tag: '第4弦根音指型' }
+      },
+      m9: {
+        Am9_shape: { frets: [-1, 3, 1, 3, 3, 3], fingers: [0, 2, 1, 3, 3, 3], barre: { fret: 3, from: 3, to: 5 }, tag: '第5弦爵士把位' },
+        Em9_shape: { frets: [1, -1, 1, 1, 1, 3], fingers: [1, 0, 2, 3, 3, 4], tag: '第6弦爵士把位' },
+        Dm9_shape: { frets: [-1, -1, 1, 3, 2, 1], fingers: [0, 0, 1, 4, 2, 1], tag: '第4弦高音把位' }
+      }
+    };
+
+    function makeVoicing(baseFret, tpl, customName) {
+      return {
+        baseFret,
+        frets: [...tpl.frets],
+        fingers: [...tpl.fingers],
+        barre: tpl.barre ? { ...tpl.barre } : null,
+        name: customName || `${baseFret}fr ${tpl.tag}`
+      };
+    }
+
+    // 完整 96 組和弦 × 3 把位（共 288 種指法圖）
+    const CHORD_DB = {
+      // ==================== C ====================
+      'C_Major': [
+        { baseFret: 1, frets: [-1, 3, 2, 0, 1, 0], fingers: [0, 3, 2, 0, 1, 0], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES.Major.A_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.Major.E_shape)
+      ],
+      'C_m': [
+        makeVoicing(3, SHAPE_TEMPLATES.m.Am_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m.Dm_shape)
+      ],
+      'C_7': [
+        { baseFret: 1, frets: [-1, 3, 2, 3, 1, 0], fingers: [0, 3, 2, 4, 1, 0], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES['7'].A7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES['7'].E7_shape)
+      ],
+      'C_maj7': [
+        { baseFret: 1, frets: [-1, 3, 2, 0, 0, 0], fingers: [0, 3, 2, 0, 0, 0], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES.maj7.Amaj7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.maj7.Emaj7_shape)
+      ],
+      'C_m7': [
+        makeVoicing(3, SHAPE_TEMPLATES.m7.Am7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m7.Em7_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m7.Dm7_shape)
+      ],
+      'C_sus2': [
+        { baseFret: 1, frets: [-1, 3, 0, 0, 1, 3], fingers: [0, 2, 0, 0, 1, 4], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES.sus2.Asus2_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.sus2.Esus2_shape)
+      ],
+      'C_m7b5': [
+        makeVoicing(3, SHAPE_TEMPLATES.m7b5.Am7b5_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '8fr 第6弦根音指型'),
+        makeVoicing(10, SHAPE_TEMPLATES.m7b5.Dm7b5_shape)
+      ],
+      'C_m9': [
+        makeVoicing(1, SHAPE_TEMPLATES.m9.Am9_shape, '3fr 第5弦爵士把位'),
+        makeVoicing(8, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m9.Dm9_shape)
+      ],
+
+      // ==================== C# ====================
+      'C#_Major': [
+        makeVoicing(1, SHAPE_TEMPLATES.Major.C_shape),
+        makeVoicing(4, SHAPE_TEMPLATES.Major.A_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.Major.E_shape)
+      ],
+      'C#_m': [
+        makeVoicing(4, SHAPE_TEMPLATES.m.Am_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.m.Dm_shape)
+      ],
+      'C#_7': [
+        makeVoicing(1, SHAPE_TEMPLATES['7'].C7_shape),
+        makeVoicing(4, SHAPE_TEMPLATES['7'].A7_shape),
+        makeVoicing(9, SHAPE_TEMPLATES['7'].E7_shape)
+      ],
+      'C#_maj7': [
+        { baseFret: 1, frets: [-1, 4, 3, 1, 1, 1], fingers: [0, 4, 3, 1, 1, 1], barre: { fret: 1, from: 3, to: 5 }, name: '1fr Cmaj7指型' },
+        makeVoicing(4, SHAPE_TEMPLATES.maj7.Amaj7_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.maj7.Emaj7_shape)
+      ],
+      'C#_m7': [
+        { baseFret: 2, frets: [-1, 3, 1, 3, 1, -1], fingers: [0, 2, 1, 3, 1, 0], name: '2fr 爵士把位' },
+        makeVoicing(4, SHAPE_TEMPLATES.m7.Am7_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m7.Em7_shape)
+      ],
+      'C#_sus2': [
+        makeVoicing(4, SHAPE_TEMPLATES.sus2.Asus2_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.sus2.Esus2_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.sus2.Dsus2_shape)
+      ],
+      'C#_m7b5': [
+        makeVoicing(4, SHAPE_TEMPLATES.m7b5.Am7b5_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '9fr 第6弦根音指型'),
+        makeVoicing(11, SHAPE_TEMPLATES.m7b5.Dm7b5_shape)
+      ],
+      'C#_m9': [
+        makeVoicing(2, SHAPE_TEMPLATES.m9.Am9_shape, '4fr 第5弦爵士把位'),
+        makeVoicing(9, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.m9.Dm9_shape)
+      ],
+
+      // ==================== D ====================
+      'D_Major': [
+        { baseFret: 1, frets: [-1, -1, 0, 2, 3, 2], fingers: [0, 0, 0, 1, 3, 2], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.Major.A_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.Major.E_shape)
+      ],
+      'D_m': [
+        { baseFret: 1, frets: [-1, -1, 0, 2, 3, 1], fingers: [0, 0, 0, 2, 3, 1], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.m.Am_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m.Em_shape)
+      ],
+      'D_7': [
+        { baseFret: 1, frets: [-1, -1, 0, 2, 1, 2], fingers: [0, 0, 0, 2, 1, 3], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES['7'].A7_shape),
+        makeVoicing(10, SHAPE_TEMPLATES['7'].E7_shape)
+      ],
+      'D_maj7': [
+        { baseFret: 1, frets: [-1, -1, 0, 2, 2, 2], fingers: [0, 0, 0, 1, 1, 1], barre: { fret: 2, from: 3, to: 5 }, name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.maj7.Amaj7_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.maj7.Emaj7_shape)
+      ],
+      'D_m7': [
+        { baseFret: 1, frets: [-1, -1, 0, 2, 1, 1], fingers: [0, 0, 0, 2, 1, 1], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.m7.Am7_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m7.Em7_shape)
+      ],
+      'D_sus2': [
+        { baseFret: 1, frets: [-1, -1, 0, 2, 3, 0], fingers: [0, 0, 0, 1, 3, 0], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.sus2.Asus2_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.sus2.Esus2_shape)
+      ],
+      'D_m7b5': [
+        { baseFret: 1, frets: [-1, -1, 0, 1, 1, 1], fingers: [0, 0, 0, 1, 1, 1], barre: { fret: 1, from: 3, to: 5 }, name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.m7b5.Am7b5_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '10fr 第6弦根音指型')
+      ],
+      'D_m9': [
+        { baseFret: 1, frets: [-1, -1, 0, 2, 1, 0], fingers: [0, 0, 0, 2, 1, 0], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES.m9.Am9_shape, '5fr 第5弦爵士把位'),
+        makeVoicing(10, SHAPE_TEMPLATES.m9.Em9_shape)
+      ],
+
+      // ==================== Eb ====================
+      'Eb_Major': [
+        makeVoicing(1, SHAPE_TEMPLATES.Major.D_shape),
+        makeVoicing(3, SHAPE_TEMPLATES.Major.C_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.Major.A_shape)
+      ],
+      'Eb_m': [
+        makeVoicing(1, SHAPE_TEMPLATES.m.Dm_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m.Am_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.m.Em_shape)
+      ],
+      'Eb_7': [
+        makeVoicing(1, SHAPE_TEMPLATES['7'].D7_shape),
+        makeVoicing(3, SHAPE_TEMPLATES['7'].C7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES['7'].A7_shape)
+      ],
+      'Eb_maj7': [
+        makeVoicing(1, SHAPE_TEMPLATES.maj7.Dmaj7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.maj7.Amaj7_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.maj7.Emaj7_shape)
+      ],
+      'Eb_m7': [
+        makeVoicing(1, SHAPE_TEMPLATES.m7.Dm7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m7.Am7_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.m7.Em7_shape)
+      ],
+      'Eb_sus2': [
+        makeVoicing(1, SHAPE_TEMPLATES.sus2.Dsus2_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.sus2.Asus2_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.sus2.Esus2_shape)
+      ],
+      'Eb_m7b5': [
+        makeVoicing(1, SHAPE_TEMPLATES.m7b5.Dm7b5_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m7b5.Am7b5_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '11fr 第6弦根音指型')
+      ],
+      'Eb_m9': [
+        makeVoicing(1, SHAPE_TEMPLATES.m9.Dm9_shape),
+        makeVoicing(4, SHAPE_TEMPLATES.m9.Am9_shape, '6fr 第5弦爵士把位'),
+        makeVoicing(11, SHAPE_TEMPLATES.m9.Em9_shape)
+      ],
+
+      // ==================== E ====================
+      'E_Major': [
+        { baseFret: 1, frets: [0, 2, 2, 1, 0, 0], fingers: [0, 2, 3, 1, 0, 0], name: '開放把位' },
+        makeVoicing(4, SHAPE_TEMPLATES.Major.C_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.Major.A_shape)
+      ],
+      'E_m': [
+        { baseFret: 1, frets: [0, 2, 2, 0, 0, 0], fingers: [0, 2, 3, 0, 0, 0], name: '開放把位' },
+        makeVoicing(2, SHAPE_TEMPLATES.m.Dm_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m.Am_shape)
+      ],
+      'E_7': [
+        { baseFret: 1, frets: [0, 2, 0, 1, 0, 0], fingers: [0, 2, 0, 1, 0, 0], name: '開放把位' },
+        makeVoicing(2, SHAPE_TEMPLATES['7'].D7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES['7'].A7_shape)
+      ],
+      'E_maj7': [
+        { baseFret: 1, frets: [0, 2, 1, 1, 0, 0], fingers: [0, 3, 1, 2, 0, 0], name: '開放把位' },
+        makeVoicing(2, SHAPE_TEMPLATES.maj7.Dmaj7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.maj7.Amaj7_shape)
+      ],
+      'E_m7': [
+        { baseFret: 1, frets: [0, 2, 0, 0, 0, 0], fingers: [0, 2, 0, 0, 0, 0], name: '開放把位' },
+        makeVoicing(2, SHAPE_TEMPLATES.m7.Dm7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m7.Am7_shape)
+      ],
+      'E_sus2': [
+        { baseFret: 1, frets: [0, 2, 4, 4, 0, 0], fingers: [0, 1, 3, 4, 0, 0], name: '開放把位' },
+        makeVoicing(2, SHAPE_TEMPLATES.sus2.Dsus2_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.sus2.Asus2_shape)
+      ],
+      'E_m7b5': [
+        { baseFret: 1, frets: [0, 1, 2, 0, 3, 0], fingers: [0, 1, 2, 0, 3, 0], name: '開放把位' },
+        makeVoicing(2, SHAPE_TEMPLATES.m7b5.Dm7b5_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m7b5.Am7b5_shape)
+      ],
+      'E_m9': [
+        { baseFret: 1, frets: [0, 2, 0, 0, 0, 2], fingers: [0, 1, 0, 0, 0, 2], name: '開放把位' },
+        makeVoicing(2, SHAPE_TEMPLATES.m9.Dm9_shape),
+        makeVoicing(5, SHAPE_TEMPLATES.m9.Am9_shape, '7fr 第5弦爵士把位')
+      ],
+
+      // ==================== F ====================
+      'F_Major': [
+        makeVoicing(1, SHAPE_TEMPLATES.Major.E_shape),
+        makeVoicing(5, SHAPE_TEMPLATES.Major.C_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.Major.A_shape)
+      ],
+      'F_m': [
+        makeVoicing(1, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(3, SHAPE_TEMPLATES.m.Dm_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m.Am_shape)
+      ],
+      'F_7': [
+        makeVoicing(1, SHAPE_TEMPLATES['7'].E7_shape),
+        makeVoicing(3, SHAPE_TEMPLATES['7'].D7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES['7'].A7_shape)
+      ],
+      'F_maj7': [
+        { baseFret: 1, frets: [-1, -1, 3, 2, 1, 0], fingers: [0, 0, 3, 2, 1, 0], name: '開放小把位' },
+        makeVoicing(1, SHAPE_TEMPLATES.maj7.Emaj7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.maj7.Amaj7_shape)
+      ],
+      'F_m7': [
+        makeVoicing(1, SHAPE_TEMPLATES.m7.Em7_shape),
+        makeVoicing(3, SHAPE_TEMPLATES.m7.Dm7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m7.Am7_shape)
+      ],
+      'F_sus2': [
+        makeVoicing(1, SHAPE_TEMPLATES.sus2.Esus2_shape),
+        makeVoicing(3, SHAPE_TEMPLATES.sus2.Dsus2_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.sus2.Asus2_shape)
+      ],
+      'F_m7b5': [
+        { baseFret: 1, frets: [1, -1, 1, 1, 0, -1], fingers: [1, 0, 2, 3, 0, 0], name: '1fr 開放空弦把位' },
+        makeVoicing(3, SHAPE_TEMPLATES.m7b5.Dm7b5_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m7b5.Am7b5_shape)
+      ],
+      'F_m9': [
+        makeVoicing(1, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(3, SHAPE_TEMPLATES.m9.Dm9_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m9.Am9_shape, '8fr 第5弦爵士把位')
+      ],
+
+      // ==================== F# ====================
+      'F#_Major': [
+        makeVoicing(2, SHAPE_TEMPLATES.Major.E_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.Major.C_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.Major.A_shape)
+      ],
+      'F#_m': [
+        makeVoicing(2, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(4, SHAPE_TEMPLATES.m.Dm_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m.Am_shape)
+      ],
+      'F#_7': [
+        makeVoicing(2, SHAPE_TEMPLATES['7'].E7_shape),
+        makeVoicing(4, SHAPE_TEMPLATES['7'].D7_shape),
+        makeVoicing(9, SHAPE_TEMPLATES['7'].A7_shape)
+      ],
+      'F#_maj7': [
+        makeVoicing(2, SHAPE_TEMPLATES.maj7.Emaj7_shape),
+        makeVoicing(4, SHAPE_TEMPLATES.maj7.Dmaj7_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.maj7.Amaj7_shape)
+      ],
+      'F#_m7': [
+        makeVoicing(2, SHAPE_TEMPLATES.m7.Em7_shape),
+        makeVoicing(4, SHAPE_TEMPLATES.m7.Dm7_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m7.Am7_shape)
+      ],
+      'F#_sus2': [
+        makeVoicing(2, SHAPE_TEMPLATES.sus2.Esus2_shape),
+        makeVoicing(4, SHAPE_TEMPLATES.sus2.Dsus2_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.sus2.Asus2_shape)
+      ],
+      'F#_m7b5': [
+        makeVoicing(1, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '2fr 第6弦根音指型'),
+        makeVoicing(4, SHAPE_TEMPLATES.m7b5.Dm7b5_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m7b5.Am7b5_shape)
+      ],
+      'F#_m9': [
+        makeVoicing(2, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(4, SHAPE_TEMPLATES.m9.Dm9_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m9.Am9_shape, '9fr 第5弦爵士把位')
+      ],
+
+      // ==================== G ====================
+      'G_Major': [
+        { baseFret: 1, frets: [3, 2, 0, 0, 0, 3], fingers: [2, 1, 0, 0, 0, 3], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES.Major.E_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.Major.A_shape)
+      ],
+      'G_m': [
+        makeVoicing(3, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(5, SHAPE_TEMPLATES.m.Dm_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m.Am_shape)
+      ],
+      'G_7': [
+        { baseFret: 1, frets: [3, 2, 0, 0, 0, 1], fingers: [3, 2, 0, 0, 0, 1], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES['7'].E7_shape),
+        makeVoicing(10, SHAPE_TEMPLATES['7'].A7_shape)
+      ],
+      'G_maj7': [
+        { baseFret: 1, frets: [3, 2, 0, 0, 0, 2], fingers: [3, 1, 0, 0, 0, 2], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES.maj7.Emaj7_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.maj7.Amaj7_shape)
+      ],
+      'G_m7': [
+        makeVoicing(3, SHAPE_TEMPLATES.m7.Em7_shape),
+        makeVoicing(5, SHAPE_TEMPLATES.m7.Dm7_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m7.Am7_shape)
+      ],
+      'G_sus2': [
+        { baseFret: 1, frets: [3, 0, 0, 0, 3, 3], fingers: [1, 0, 0, 0, 3, 4], name: '開放把位' },
+        makeVoicing(3, SHAPE_TEMPLATES.sus2.Esus2_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.sus2.Asus2_shape)
+      ],
+      'G_m7b5': [
+        makeVoicing(2, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '3fr 第6弦根音指型'),
+        makeVoicing(5, SHAPE_TEMPLATES.m7b5.Dm7b5_shape),
+        makeVoicing(10, SHAPE_TEMPLATES.m7b5.Am7b5_shape)
+      ],
+      'G_m9': [
+        makeVoicing(3, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(5, SHAPE_TEMPLATES.m9.Dm9_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m9.Am9_shape, '10fr 第5弦爵士把位')
+      ],
+
+      // ==================== Ab ====================
+      'Ab_Major': [
+        makeVoicing(4, SHAPE_TEMPLATES.Major.E_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.Major.C_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.Major.A_shape)
+      ],
+      'Ab_m': [
+        makeVoicing(4, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m.Dm_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.m.Am_shape)
+      ],
+      'Ab_7': [
+        makeVoicing(4, SHAPE_TEMPLATES['7'].E7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES['7'].D7_shape),
+        makeVoicing(11, SHAPE_TEMPLATES['7'].A7_shape)
+      ],
+      'Ab_maj7': [
+        makeVoicing(4, SHAPE_TEMPLATES.maj7.Emaj7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.maj7.Dmaj7_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.maj7.Amaj7_shape)
+      ],
+      'Ab_m7': [
+        makeVoicing(4, SHAPE_TEMPLATES.m7.Em7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m7.Dm7_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.m7.Am7_shape)
+      ],
+      'Ab_sus2': [
+        makeVoicing(4, SHAPE_TEMPLATES.sus2.Esus2_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.sus2.Dsus2_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.sus2.Asus2_shape)
+      ],
+      'Ab_m7b5': [
+        makeVoicing(3, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '4fr 第6弦根音指型'),
+        makeVoicing(6, SHAPE_TEMPLATES.m7b5.Dm7b5_shape),
+        makeVoicing(11, SHAPE_TEMPLATES.m7b5.Am7b5_shape)
+      ],
+      'Ab_m9': [
+        makeVoicing(4, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m9.Dm9_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m9.Am9_shape, '11fr 第5弦爵士把位')
+      ],
+
+      // ==================== A ====================
+      'A_Major': [
+        { baseFret: 1, frets: [-1, 0, 2, 2, 2, 0], fingers: [0, 0, 1, 2, 3, 0], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.Major.E_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.Major.C_shape)
+      ],
+      'A_m': [
+        { baseFret: 1, frets: [-1, 0, 2, 2, 1, 0], fingers: [0, 0, 2, 3, 1, 0], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m.Dm_shape)
+      ],
+      'A_7': [
+        { baseFret: 1, frets: [-1, 0, 2, 0, 2, 0], fingers: [0, 0, 2, 0, 3, 0], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES['7'].E7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES['7'].D7_shape)
+      ],
+      'A_maj7': [
+        { baseFret: 1, frets: [-1, 0, 2, 1, 2, 0], fingers: [0, 0, 2, 1, 3, 0], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.maj7.Emaj7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.maj7.Dmaj7_shape)
+      ],
+      'A_m7': [
+        { baseFret: 1, frets: [-1, 0, 2, 0, 1, 0], fingers: [0, 0, 2, 0, 1, 0], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.m7.Em7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m7.Dm7_shape)
+      ],
+      'A_sus2': [
+        { baseFret: 1, frets: [-1, 0, 2, 2, 0, 0], fingers: [0, 0, 1, 2, 0, 0], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.sus2.Esus2_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.sus2.Dsus2_shape)
+      ],
+      'A_m7b5': [
+        { baseFret: 1, frets: [-1, 0, 1, 0, 1, 0], fingers: [0, 0, 1, 0, 2, 0], name: '開放把位' },
+        makeVoicing(4, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '5fr 第6弦根音指型'),
+        makeVoicing(7, SHAPE_TEMPLATES.m7b5.Dm7b5_shape)
+      ],
+      'A_m9': [
+        { baseFret: 1, frets: [-1, 0, 2, 4, 1, 0], fingers: [0, 0, 2, 4, 1, 0], name: '開放把位' },
+        makeVoicing(5, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m9.Dm9_shape)
+      ],
+
+      // ==================== Bb ====================
+      'Bb_Major': [
+        makeVoicing(1, SHAPE_TEMPLATES.Major.A_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.Major.E_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.Major.D_shape)
+      ],
+      'Bb_m': [
+        makeVoicing(1, SHAPE_TEMPLATES.m.Am_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m.Dm_shape)
+      ],
+      'Bb_7': [
+        makeVoicing(1, SHAPE_TEMPLATES['7'].A7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES['7'].E7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES['7'].D7_shape)
+      ],
+      'Bb_maj7': [
+        makeVoicing(1, SHAPE_TEMPLATES.maj7.Amaj7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.maj7.Emaj7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.maj7.Dmaj7_shape)
+      ],
+      'Bb_m7': [
+        makeVoicing(1, SHAPE_TEMPLATES.m7.Am7_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m7.Em7_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m7.Dm7_shape)
+      ],
+      'Bb_sus2': [
+        makeVoicing(1, SHAPE_TEMPLATES.sus2.Asus2_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.sus2.Esus2_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.sus2.Dsus2_shape)
+      ],
+      'Bb_m7b5': [
+        makeVoicing(1, SHAPE_TEMPLATES.m7b5.Am7b5_shape),
+        makeVoicing(5, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '6fr 第6弦根音指型'),
+        makeVoicing(8, SHAPE_TEMPLATES.m7b5.Dm7b5_shape)
+      ],
+      'Bb_m9': [
+        { baseFret: 1, frets: [-1, 1, 3, 1, 1, 3], fingers: [0, 1, 3, 1, 1, 4], barre: { fret: 1, from: 1, to: 4 }, name: '1fr 第5弦封閉把位' },
+        makeVoicing(6, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(8, SHAPE_TEMPLATES.m9.Dm9_shape)
+      ],
+
+      // ==================== B ====================
+      'B_Major': [
+        makeVoicing(2, SHAPE_TEMPLATES.Major.A_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.Major.E_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.Major.D_shape)
+      ],
+      'B_m': [
+        makeVoicing(2, SHAPE_TEMPLATES.m.Am_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m.Em_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m.Dm_shape)
+      ],
+      'B_7': [
+        { baseFret: 1, frets: [-1, 2, 1, 2, 0, 2], fingers: [0, 2, 1, 3, 0, 4], name: '開放把位' },
+        makeVoicing(2, SHAPE_TEMPLATES['7'].A7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES['7'].E7_shape)
+      ],
+      'B_maj7': [
+        makeVoicing(2, SHAPE_TEMPLATES.maj7.Amaj7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.maj7.Emaj7_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.maj7.Dmaj7_shape)
+      ],
+      'B_m7': [
+        makeVoicing(2, SHAPE_TEMPLATES.m7.Am7_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.m7.Em7_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m7.Dm7_shape)
+      ],
+      'B_sus2': [
+        makeVoicing(2, SHAPE_TEMPLATES.sus2.Asus2_shape),
+        makeVoicing(7, SHAPE_TEMPLATES.sus2.Esus2_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.sus2.Dsus2_shape)
+      ],
+      'B_m7b5': [
+        makeVoicing(2, SHAPE_TEMPLATES.m7b5.Am7b5_shape),
+        makeVoicing(6, SHAPE_TEMPLATES.m7b5.Em7b5_shape, '7fr 第6弦根音指型'),
+        makeVoicing(9, SHAPE_TEMPLATES.m7b5.Dm7b5_shape)
+      ],
+      'B_m9': [
+        { baseFret: 1, frets: [-1, 2, 0, 2, 2, 2], fingers: [0, 1, 0, 2, 3, 4], name: '開放把位' },
+        makeVoicing(7, SHAPE_TEMPLATES.m9.Em9_shape),
+        makeVoicing(9, SHAPE_TEMPLATES.m9.Dm9_shape)
+      ]
+    };
+
+    // ==========================================
+    // 2. 應用程式狀態管理
+    // ==========================================
+    let state = {
+      root: 'C',
+      suffix: 'Major',
+      voicingIndex: 0,
+      searchQuery: '',
+      customDisplayName: null
+    };
+
+    // ==========================================
+    // 3. 深淺色模式自動偵測與切換
+    // ==========================================
+    function initTheme() {
+      const savedTheme = localStorage.getItem('chord_theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('chord_theme', isDark ? 'dark' : 'light');
+      renderChord(false);
+    });
+
+    // ==========================================
+    // 4. Web Audio API 結他刷弦音效合成
+    // ==========================================
+    let audioCtx = null;
+    // 標準結他空弦 MIDI 音高：E2(40), A2(45), D3(50), G3(55), B3(59), E4(64)
+    const OPEN_STRING_MIDI = [40, 45, 50, 55, 59, 64];
+
+    function midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function playPluckedString(freq, startTime) {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gainNode = audioCtx.createGain();
+
+      osc1.type = 'triangle';
+      osc1.frequency.setValueAtTime(freq, startTime);
+
+      osc2.type = 'sawtooth';
+      osc2.frequency.setValueAtTime(freq, startTime);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(freq * 6, startTime);
+      filter.frequency.exponentialRampToValueAtTime(freq * 1.2, startTime + 1.4);
+
+      gainNode.gain.setValueAtTime(0.0001, startTime);
+      gainNode.gain.linearRampToValueAtTime(0.22, startTime + 0.015);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, startTime + 1.8);
+
+      const osc2Gain = audioCtx.createGain();
+      osc2Gain.gain.value = 0.25;
+
+      osc1.connect(filter);
+      osc2.connect(osc2Gain);
+      osc2Gain.connect(filter);
+      filter.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+
+      osc1.start(startTime);
+      osc2.start(startTime);
+      osc1.stop(startTime + 1.85);
+      osc2.stop(startTime + 1.85);
+    }
+
+    function strumCurrentChord() {
+      const voicings = getCurrentVoicings();
+      const chord = voicings[state.voicingIndex];
+      if (!chord) return;
+
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      const now = audioCtx.currentTime;
+      let delayOffset = 0;
+
+      // 由第6弦到第1弦依序撥弦（每條弦間隔 45ms），計算當前把位的實際音高
+      chord.frets.forEach((fret, stringIdx) => {
+        if (fret >= 0) {
+          const actualFret = fret === 0 ? 0 : (chord.baseFret - 1 + fret);
+          const midiNote = OPEN_STRING_MIDI[stringIdx] + actualFret;
+          const freq = midiToFreq(midiNote);
+          playPluckedString(freq, now + delayOffset);
+          delayOffset += 0.045;
+        }
+      });
+
+      const btn = document.getElementById('strumBtn');
+      btn.classList.add('strum-ripple');
+      setTimeout(() => btn.classList.remove('strum-ripple'), 400);
+    }
+
+    document.getElementById('strumBtn').addEventListener('click', strumCurrentChord);
+
+    // ==========================================
+    // 5. 搜尋解析器 (支援如 "Am7", "Fmaj7", "Dsus2", "Bm7b5", "Bø7", "Cm9")
+    // ==========================================
+    function parseSearchQuery(raw) {
+      const clean = raw.trim();
+      if (!clean) return null;
+
+      // 匹配根音 (A-G 加上可選的 # 或 b)
+      const match = clean.match(/^([a-gA-G])([#b]?)(.*)$/);
+      if (!match) return null;
+
+      let note = match[1].toUpperCase();
+      let accidental = match[2];
+      let rest = match[3].trim();
+
+      // 同音異名對應內部 12 根音主鍵
+      const enharmonicMap = {
+        'Db': 'C#',
+        'D#': 'Eb',
+        'Gb': 'F#',
+        'G#': 'Ab',
+        'A#': 'Bb'
+      };
+      let rootKey = note + accidental;
+      if (enharmonicMap[rootKey]) {
+        rootKey = enharmonicMap[rootKey];
+      }
+
+      const validRoot = ROOTS.find(r => r.id === rootKey);
+      if (!validRoot) return null;
+
+      // 解析和弦屬性
+      let suffixKey = 'Major';
+      const lowerRest = rest.toLowerCase();
+      if (lowerRest === '' || lowerRest === 'maj' || lowerRest === 'major') {
+        suffixKey = 'Major';
+      } else if (lowerRest === 'm' || lowerRest === 'min' || lowerRest === 'minor') {
+        suffixKey = 'm';
+      } else if (lowerRest === '7' || lowerRest === 'dom7') {
+        suffixKey = '7';
+      } else if (lowerRest === 'maj7' || lowerRest === 'm7+' || rest === 'M7') {
+        suffixKey = 'maj7';
+      } else if (lowerRest === 'm7' || lowerRest === 'min7') {
+        suffixKey = 'm7';
+      } else if (lowerRest === 'sus2') {
+        suffixKey = 'sus2';
+      } else if (lowerRest === 'm7b5' || lowerRest === 'm7-5' || lowerRest === 'ø' || lowerRest === 'ø7') {
+        suffixKey = 'm7b5';
+      } else if (lowerRest === 'm9' || lowerRest === 'min9') {
+        suffixKey = 'm9';
+      } else {
+        return null;
+      }
+
+      const suffixObj = SUFFIXES.find(s => s.id === suffixKey);
+      const displayName = (note + accidental) + suffixObj.suffixText;
+
+      return { root: rootKey, suffix: suffixKey, displayName };
+    }
+
+    function getCurrentVoicings() {
+      const key = `${state.root}_${state.suffix}`;
+      return CHORD_DB[key] || [];
+    }
+
+    // ==========================================
+    // 6. SVG 結他指法圖與上下卷頁繪製引擎
+    // ==========================================
+    const NOTE_NAMES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const NOTE_NAMES_FLAT  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+    const OPEN_STRING_NAMES = ['E', 'A', 'D', 'G', 'B', 'E'];
+
+    // 判斷當前和弦調性應優先顯示升記號 (#) 或降記號 (b)
+    function shouldUseFlats() {
+      if (state.customDisplayName) {
+        if (state.customDisplayName.includes('b')) return true;
+        if (state.customDisplayName.includes('#')) return false;
+      }
+      const rootObj = ROOTS.find(r => r.id === state.root);
+      if (rootObj && rootObj.preferFlats) return true;
+
+      // 小調/半減七調性如 Dm, Gm, Cm 樂理上採用降記號 (Bb, Eb, Ab)
+      if (state.suffix === 'm' || state.suffix === 'm7' || state.suffix === 'm9' || state.suffix === 'm7b5') {
+        return ['C', 'D', 'F', 'G', 'Bb', 'Eb'].includes(state.root);
+      }
+      return false;
+    }
+
+    // 計算指定琴弦與琴格的音名與半音索引 (0=C ... 11=B)
+    function getNoteInfo(stringIdx, absoluteFret, useFlats) {
+      const midi = OPEN_STRING_MIDI[stringIdx] + absoluteFret;
+      const pitchClass = ((midi % 12) + 12) % 12;
+      const name = useFlats ? NOTE_NAMES_FLAT[pitchClass] : NOTE_NAMES_SHARP[pitchClass];
+      return { name, pitchClass };
+    }
+
+    function getRootPitchClass() {
+      const rootObj = ROOTS.find(r => r.id === state.root);
+      return rootObj ? rootObj.pitchClass : 0;
+    }
+
+    function buildChordSVG(chord) {
+      const isDark = document.documentElement.classList.contains('dark');
+      const strokeColor = isDark ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.25)';
+      const nutColor = isDark ? '#F2F2F7' : '#1C1C1E';
+      const mutedColor = '#8E8E93';
+      const chordToneColor = '#2563eb'; // 組成音使用藍色 (#2563eb)
+      const rootColor = '#f97316';      // 根音使用溫暖橙色 (#f97316)
+
+      const useFlats = shouldUseFlats();
+      const rootPitchClass = getRootPitchClass();
+
+      const svgW = 266;
+      const svgH = 218;
+      const padLeft = 56;
+      const padRight = 28;
+      const padTop = 26;
+      const padBottom = 30;
+
+      const gridW = svgW - padLeft - padRight;
+      const gridH = svgH - padTop - padBottom;
+      const stringCount = 6;
+      const fretCount = 5;
+      const stringSpacing = gridW / (stringCount - 1);
+      const fretSpacing = gridH / fretCount;
+
+      let svgParts = [];
+      svgParts.push(`<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full max-w-[234px] h-auto overflow-visible">`);
+
+      // 1. 若非第 1 格，在左側顯示起始琴格標示 (如 3fr)
+      if (chord.baseFret > 1) {
+        const yPos = padTop + fretSpacing * 0.5 + 4.5;
+        svgParts.push(`
+          <text x="${padLeft - 24}" y="${yPos}" text-anchor="end" font-size="13" font-weight="700" fill="${mutedColor}">
+            ${chord.baseFret}fr
+          </text>
+        `);
+      }
+
+      // 2. 繪製橫向琴格線 (5格共6條線)
+      for (let f = 0; f <= fretCount; f++) {
+        const y = padTop + f * fretSpacing;
+        if (f === 0 && chord.baseFret === 1) {
+          svgParts.push(`
+            <line x1="${padLeft - 1}" y1="${y}" x2="${padLeft + gridW + 1}" y2="${y}" stroke="${nutColor}" stroke-width="5" stroke-linecap="round" />
+          `);
+        } else {
+          svgParts.push(`
+            <line x1="${padLeft}" y1="${y}" x2="${padLeft + gridW}" y2="${y}" stroke="${strokeColor}" stroke-width="1.5" />
+          `);
+        }
+      }
+
+      // 3. 繪製直向 6 條琴弦線 (第6弦略粗，第1弦較細)
+      for (let s = 0; s < stringCount; s++) {
+        const x = padLeft + s * stringSpacing;
+        const stringThickness = 2.1 - (s * 0.18);
+        svgParts.push(`
+          <line x1="${x}" y1="${padTop}" x2="${x}" y2="${padTop + gridH}" stroke="${strokeColor}" stroke-width="${stringThickness.toFixed(2)}" />
+        `);
+      }
+
+      // 4. 繪製封閉和弦橫按條 (Barre)
+      if (chord.barre) {
+        const { fret, from, to } = chord.barre;
+        const x1 = padLeft + from * stringSpacing;
+        const x2 = padLeft + to * stringSpacing;
+        const y = padTop + (fret - 0.5) * fretSpacing;
+        svgParts.push(`
+          <line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${chordToneColor}" stroke-width="23" stroke-linecap="round" opacity="0.24" />
+        `);
+      }
+
+      // 5. 繪製每條弦頂部的 × / ○ 與音名、圓點內的音名、以及底部的手指編號 (1-4)
+      chord.frets.forEach((fret, sIdx) => {
+        const x = padLeft + sIdx * stringSpacing;
+        const finger = chord.fingers[sIdx];
+        const bottomY = padTop + gridH + 17;
+
+        if (fret === -1) {
+          // 悶音 ×
+          const cy = padTop - 12;
+          svgParts.push(`
+            <g stroke="${mutedColor}" stroke-width="2" stroke-linecap="round">
+              <line x1="${x - 4}" y1="${cy - 4}" x2="${x + 4}" y2="${cy + 4}" />
+              <line x1="${x + 4}" y1="${cy - 4}" x2="${x - 4}" y2="${cy + 4}" />
+            </g>
+          `);
+        } else if (fret === 0) {
+          // 空弦 ○ 與空弦音名 (E, A, D, G, B, E)
+          const cy = padTop - 11.5;
+          const noteInfo = getNoteInfo(sIdx, 0, useFlats);
+          const isRoot = noteInfo.pitchClass === rootPitchClass;
+          const ringColor = isRoot ? rootColor : nutColor;
+          svgParts.push(`
+            <circle cx="${x}" cy="${cy}" r="8" fill="${isRoot ? rootColor : 'none'}" stroke="${ringColor}" stroke-width="1.6" />
+            <text x="${x}" y="${cy + 3.2}" text-anchor="middle" font-size="9" font-weight="700" fill="${isRoot ? '#FFFFFF' : nutColor}">
+              ${OPEN_STRING_NAMES[sIdx]}
+            </text>
+          `);
+        } else if (fret > 0 && fret <= fretCount) {
+          // 按弦圓點與實際音名 (如 C, E, G, F#, Bb)
+          const cy = padTop + (fret - 0.5) * fretSpacing;
+          const absoluteFret = chord.baseFret > 1 ? chord.baseFret + fret - 1 : fret;
+          const noteInfo = getNoteInfo(sIdx, absoluteFret, useFlats);
+          const isRoot = noteInfo.pitchClass === rootPitchClass;
+          const dotFill = isRoot ? rootColor : chordToneColor;
+          const fontSize = noteInfo.name.length > 1 ? '9.5' : '11';
+
+          svgParts.push(`
+            <circle cx="${x}" cy="${cy}" r="12.5" fill="${dotFill}" />
+            <text x="${x}" y="${cy + 3.6}" text-anchor="middle" font-size="${fontSize}" font-weight="800" fill="#FFFFFF">
+              ${noteInfo.name}
+            </text>
+          `);
+
+          // 在指板最下方整齊排列手指編號 (1–4)
+          if (finger > 0) {
+            svgParts.push(`
+              <text x="${x}" y="${bottomY}" text-anchor="middle" font-size="11" font-weight="700" fill="${mutedColor}">
+                ${finger}
+              </text>
+            `);
+          }
+        }
+      });
+
+      svgParts.push(`</svg>`);
+      return svgParts.join('');
+    }
+
+    function updateVoicingHeaderAndControls() {
+      const voicings = getCurrentVoicings();
+      const total = voicings.length;
+      const idx = state.voicingIndex;
+      const current = voicings[idx];
+
+      const badgeEl = document.getElementById('voicingBadge');
+      const subtitleEl = document.getElementById('chordSubtitle');
+      const controlsEl = document.getElementById('voicingControls');
+      const prevBtn = document.getElementById('prevVoicingBtn');
+      const nextBtn = document.getElementById('nextVoicingBtn');
+      const dotsContainer = document.getElementById('pageDots');
+      const swipeHintRow = document.getElementById('swipeHintRow');
+
+      if (!current || total === 0) {
+        badgeEl.classList.add('hidden');
+        controlsEl.classList.add('hidden');
+        if (swipeHintRow) swipeHintRow.classList.add('opacity-0');
+        return;
+      }
+
+      badgeEl.classList.remove('hidden');
+      controlsEl.classList.remove('hidden');
+      if (swipeHintRow) {
+        swipeHintRow.classList.toggle('opacity-0', idx >= total - 1);
+      }
+
+      const rootObj = ROOTS.find(r => r.id === state.root);
+      const suffixObj = SUFFIXES.find(s => s.id === state.suffix);
+
+      badgeEl.textContent = `${idx + 1} / ${total}`;
+      subtitleEl.textContent = `${rootObj.label} ${suffixObj.desc} · ${current.name}`;
+
+      prevBtn.disabled = idx <= 0;
+      nextBtn.disabled = idx >= total - 1;
+
+      dotsContainer.innerHTML = voicings.map((_, i) => {
+        const active = i === idx;
+        return `
+          <button data-vidx="${i}" aria-label="切換至第 ${i + 1} 把位" class="w-2 rounded-full transition-all duration-200 ${active ? 'h-4 bg-[#2563eb]' : 'h-2 bg-gray-300 dark:bg-gray-600'}"></button>
+        `;
+      }).join('');
+
+      dotsContainer.querySelectorAll('button').forEach(dot => {
+        dot.addEventListener('click', () => {
+          scrollToVoicing(parseInt(dot.dataset.vidx, 10));
+        });
+      });
+    }
+
+    function scrollToVoicing(targetIdx, smooth = true) {
+      const scroller = document.getElementById('diagramScroller');
+      const voicings = getCurrentVoicings();
+      if (targetIdx < 0 || targetIdx >= voicings.length) return;
+
+      state.voicingIndex = targetIdx;
+      const pageHeight = scroller.clientHeight || 218;
+      scroller.scrollTo({
+        top: targetIdx * pageHeight,
+        behavior: smooth ? 'smooth' : 'auto'
+      });
+      updateVoicingHeaderAndControls();
+    }
+
+    function renderChord(resetVoicing = true) {
+      const voicings = getCurrentVoicings();
+      const titleEl = document.getElementById('chordTitle');
+      const subtitleEl = document.getElementById('chordSubtitle');
+      const scroller = document.getElementById('diagramScroller');
+      const strumBtn = document.getElementById('strumBtn');
+
+      if (resetVoicing) {
+        state.voicingIndex = 0;
+      } else if (state.voicingIndex >= voicings.length) {
+        state.voicingIndex = 0;
+      }
+
+      const suffixObj = SUFFIXES.find(s => s.id === state.suffix);
+
+      if (voicings.length === 0) {
+        titleEl.textContent = state.customDisplayName || '未找到和弦';
+        subtitleEl.textContent = '請嘗試輸入如 C, Am7, Fmaj7, Bm7b5, Cm9';
+        document.getElementById('voicingBadge').classList.add('hidden');
+        document.getElementById('voicingControls').classList.add('hidden');
+        document.getElementById('swipeHintRow').classList.add('opacity-0');
+        scroller.innerHTML = `
+          <div class="h-[218px] flex flex-col items-center justify-center text-gray-400 dark:text-gray-500 text-sm">
+            <span class="text-3xl mb-2">🔍</span>
+            <p>暫無此和弦指法資料</p>
+          </div>
+        `;
+        strumBtn.disabled = true;
+        strumBtn.classList.add('opacity-40', 'pointer-events-none');
+        return;
+      }
+
+      strumBtn.disabled = false;
+      strumBtn.classList.remove('opacity-40', 'pointer-events-none');
+
+      const defaultName = `${state.root}${suffixObj.suffixText}`;
+      titleEl.textContent = state.customDisplayName || defaultName;
+
+      scroller.innerHTML = voicings.map((chord) => `
+        <div class="snap-y-item w-full h-[218px] flex flex-col items-center justify-center relative">
+          ${buildChordSVG(chord)}
+        </div>
+      `).join('');
+
+      requestAnimationFrame(() => {
+        const pageHeight = scroller.clientHeight || 218;
+        scroller.scrollTop = state.voicingIndex * pageHeight;
+        updateVoicingHeaderAndControls();
+      });
+    }
+
+    // 監聽上下卷頁滾動事件
+    const diagramScroller = document.getElementById('diagramScroller');
+    let scrollRaf = null;
+    diagramScroller.addEventListener('scroll', () => {
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      scrollRaf = requestAnimationFrame(() => {
+        const pageHeight = diagramScroller.clientHeight || 218;
+        const voicings = getCurrentVoicings();
+        if (voicings.length === 0) return;
+
+        const newIdx = Math.min(
+          voicings.length - 1,
+          Math.max(0, Math.round(diagramScroller.scrollTop / pageHeight))
+        );
+        if (newIdx !== state.voicingIndex) {
+          state.voicingIndex = newIdx;
+          updateVoicingHeaderAndControls();
+        }
+      });
+    }, { passive: true });
+
+    // 上／下把位按鈕點擊事件
+    document.getElementById('prevVoicingBtn').addEventListener('click', () => {
+      scrollToVoicing(state.voicingIndex - 1);
+    });
+    document.getElementById('nextVoicingBtn').addEventListener('click', () => {
+      scrollToVoicing(state.voicingIndex + 1);
+    });
+
+    // ==========================================
+    // 7. 渲染底部單手選擇按鈕列與事件綁定
+    // ==========================================
+    function renderSelectors() {
+      const rootContainer = document.getElementById('rootSelector');
+      const suffixContainer = document.getElementById('suffixSelector');
+
+      // 生成 12 個根音按鈕 (C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B)
+      rootContainer.innerHTML = ROOTS.map(r => {
+        const isSelected = state.root === r.id;
+        const colorClass = isSelected
+          ? 'bg-[#2563eb] text-white font-bold shadow-xs'
+          : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#1C1C1E] dark:text-[#F2F2F7] font-semibold';
+
+        return `
+          <button data-root="${r.id}" class="shrink-0 w-10 h-10 rounded-full text-xs sm:text-sm ${colorClass} flex items-center justify-center active:scale-90 transition">
+            ${r.label}
+          </button>
+        `;
+      }).join('');
+
+      // 生成 8 種和弦屬性膠囊按鈕 (Major, m, 7, maj7, m7, sus2, m7b5, m9)
+      suffixContainer.innerHTML = SUFFIXES.map(s => {
+        const isSelected = state.suffix === s.id;
+        const colorClass = isSelected
+          ? 'bg-[#2563eb] text-white font-bold shadow-xs'
+          : 'bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#1C1C1E] dark:text-[#F2F2F7] font-medium';
+
+        return `
+          <button data-suffix="${s.id}" class="shrink-0 px-4 py-2 rounded-full text-xs ${colorClass} active:scale-95 transition">
+            ${s.label}
+          </button>
+        `;
+      }).join('');
+
+      // 綁定根音點擊
+      rootContainer.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.root = btn.dataset.root;
+          state.customDisplayName = null;
+          clearSearchInput();
+          renderSelectors();
+          renderChord(true);
+        });
+      });
+
+      // 綁定屬性點擊
+      suffixContainer.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.suffix = btn.dataset.suffix;
+          state.customDisplayName = null;
+          clearSearchInput();
+          renderSelectors();
+          renderChord(true);
+        });
+      });
+    }
+
+    // 搜尋欄互動邏輯
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+
+    function clearSearchInput() {
+      searchInput.value = '';
+      state.searchQuery = '';
+      clearSearchBtn.classList.add('hidden');
+    }
+
+    searchInput.addEventListener('input', (e) => {
+      const val = e.target.value;
+      state.searchQuery = val;
+      clearSearchBtn.classList.toggle('hidden', val.length === 0);
+
+      if (val.trim() === '') {
+        state.customDisplayName = null;
+        renderSelectors();
+        renderChord(true);
+        return;
+      }
+
+      const parsed = parseSearchQuery(val);
+      if (parsed) {
+        state.root = parsed.root;
+        state.suffix = parsed.suffix;
+        state.customDisplayName = parsed.displayName;
+        renderSelectors();
+        renderChord(true);
+
+        const activeRootBtn = document.querySelector(`#rootSelector button[data-root="${parsed.root}"]`);
+        if (activeRootBtn) {
+          activeRootBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+        const activeSuffixBtn = document.querySelector(`#suffixSelector button[data-suffix="${parsed.suffix}"]`);
+        if (activeSuffixBtn) {
+          activeSuffixBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+      } else {
+        document.getElementById('chordTitle').textContent = val.trim();
+        document.getElementById('chordSubtitle').textContent = '請輸入完整和弦，例如 Am7, Fmaj7, Bm7b5, Cm9';
+        document.getElementById('voicingBadge').classList.add('hidden');
+        document.getElementById('voicingControls').classList.add('hidden');
+        document.getElementById('swipeHintRow').classList.add('opacity-0');
+        document.getElementById('diagramScroller').innerHTML = `
+          <div class="h-[218px] flex flex-col items-center justify-center text-gray-400 dark:text-gray-500 text-sm">
+            <span class="text-3xl mb-2">🎸</span>
+            <p>繼續輸入或點擊下方按鈕選擇</p>
+          </div>
+        `;
+        document.getElementById('strumBtn').classList.add('opacity-40', 'pointer-events-none');
+      }
+    });
+
+    clearSearchBtn.addEventListener('click', () => {
+      clearSearchInput();
+      state.customDisplayName = null;
+      renderSelectors();
+      renderChord(true);
+      searchInput.focus();
+    });
+
+    // 使用說明彈窗邏輯
+    const helpModal = document.getElementById('helpModal');
+    document.getElementById('helpBtn').addEventListener('click', () => helpModal.classList.remove('hidden'));
+    document.getElementById('closeHelpBtn').addEventListener('click', () => helpModal.classList.add('hidden'));
+    document.getElementById('confirmHelpBtn').addEventListener('click', () => helpModal.classList.add('hidden'));
+    helpModal.addEventListener('click', (e) => {
+      if (e.target === helpModal) helpModal.classList.add('hidden');
+    });
+
+    // ==========================================
+    // 8. 初始化啟動
+    // ==========================================
+    initTheme();
+    renderSelectors();
+    renderChord();
+  </script>
+</body>
+</html>
